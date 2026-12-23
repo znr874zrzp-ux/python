@@ -328,8 +328,8 @@
   </div>
 
   <div class="loader-notice" id="loader-notice">
-    ⚠️ 检测到你正在通过本地文件（file://）直接打开网页，浏览器安全策略阻止了自动读取同目录的 <b>levels_500_final.json</b>。<br>
-    👉 请点击上方 <b>「📥 导入」</b> 按钮手动选择 <code>levels_500_final.json</code> 文件，或在终端运行 <code>python -m http.server 8000</code> 后访问 <code>http://localhost:8000</code>。
+    ⚠️ 检测到你正在通过本地文件（file://）直接打开网页，浏览器安全策略阻止了自动读取同目录的 <b>levels.json</b>。<br>
+    👉 请点击上方 <b>「📥 导入」</b> 按钮手动选择 <code>levels.json</code> 文件，或在终端运行 <code>python -m http.server 8000</code> 后访问 <code>http://localhost:8000</code>。
   </div>
 
   <div class="content" id="main-content" style="display: none;">
@@ -363,6 +363,7 @@
   </div>
 </div>
 
+<script src="./levels_data.js"></script>
 <script>
   let chapters = [];
   let levels = [];
@@ -489,8 +490,12 @@
     loadLevel();
   }
 
-  // 优先自动读取 levels_500_final.json，不存在时自动回退读取 levels.json
-  fetch("./levels_500_final.json")
+  // 1. 优先读取内置脚本数据（支持双击 file:// 直接打开，零延迟加载全部 500 关）
+  if (window.BUILTIN_LEVELS_DATA) {
+    initGameData(window.BUILTIN_LEVELS_DATA);
+  } else {
+    // 2. 若未挂载内置脚本，则通过 HTTP 请求读取 JSON 文件
+    fetch("./levels.json")
     .then(res => {
       if (!res.ok) return fetch("./levels.json");
       return res;
@@ -503,6 +508,7 @@
     .catch(() => {
       document.getElementById("loader-notice").style.display = "block";
     });
+  }
 
   function handleManualJson(event) {
     const file = event.target.files[0];

@@ -189,6 +189,39 @@
     .replay-voice-btn:hover {
       background: rgba(88, 166, 255, 0.28);
     }
+    .title-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .title-row .level-title { margin-bottom: 0; }
+    .code-wrapper {
+      position: relative;
+      margin-bottom: 12px;
+    }
+    .code-wrapper .code-editor {
+      margin-bottom: 0;
+      padding-right: 76px;
+    }
+    .code-voice-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      z-index: 2;
+    }
+    .choices-wrapper {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .choices-wrapper .quick-keys {
+      margin-bottom: 0;
+      flex: 1;
+    }
     .code-editor {
       background-color: #0d1117;
       border: 1px solid #30363d;
@@ -334,14 +367,36 @@
 
   <div class="content" id="main-content" style="display: none;">
     <span class="chapter-tag" id="chapter-tag">第一章</span>
-    <h2 class="level-title" id="level-title">加载中...</h2>
-    <div class="story-box" onclick="replayStory()" title="点击重听剧情">
-      <span id="story-text"></span>
-      <button type="button" class="replay-voice-btn" onclick="event.stopPropagation(); replayStory();">🔁 朗读</button>
+    
+    <!-- 1. 关卡标题（独立朗读） -->
+    <div class="title-row">
+      <h2 class="level-title" id="level-title">加载中...</h2>
+      <button type="button" class="replay-voice-btn" onclick="speakTitle()" title="朗读标题">🔁 标题</button>
     </div>
-    <div class="code-editor" id="code-box"></div>
-    <div class="quick-keys" id="quick-keys"></div>
+
+    <!-- 2. 任务剧情（独立朗读 + 朗读全题入口） -->
+    <div class="story-box" onclick="speakStoryOnly()" title="点击只读剧情">
+      <span id="story-text"></span>
+      <div style="display:flex; gap:6px; flex-shrink:0;">
+        <button type="button" class="replay-voice-btn" onclick="event.stopPropagation(); speakStoryOnly();">🔁 剧情</button>
+        <button type="button" class="replay-voice-btn" onclick="event.stopPropagation(); replayStory();" style="border-color:#ffd43b; color:#ffd43b;">🔊 全题</button>
+      </div>
+    </div>
+
+    <!-- 3. 代码内容（独立朗读） -->
+    <div class="code-wrapper">
+      <button type="button" class="replay-voice-btn code-voice-btn" onclick="speakCodeOnly()" title="单独朗读代码">🔁 代码</button>
+      <div class="code-editor" id="code-box"></div>
+    </div>
+
+    <!-- 4. 四个候选选项（独立朗读） -->
+    <div class="choices-wrapper">
+      <div class="quick-keys" id="quick-keys"></div>
+      <button type="button" class="replay-voice-btn" onclick="speakChoicesOnly()" title="朗读全部候选选项">🔁 选项</button>
+    </div>
+
     <div class="hint-text" id="hint-text" onclick="speakHint()" title="点击朗读提示"></div>
+
 
     <div class="btn-group">
       <button class="action-btn btn-primary" id="submit-btn" onclick="checkAnswer()">▶ 运行代码</button>
@@ -382,54 +437,100 @@
     if (!text) return "";
     return text
       .replace(/[\u{1F300}-\u{1F9FF}]/gu, "")
-      .replace(/__([a-zA-Z0-9_]+)__/g, "双下划线 $1")
-      .replace(/!=/g, "不等于")
-      .replace(/==/g, "双等号")
-      .replace(/>=/g, "大于等于")
-      .replace(/<=/g, "小于等于")
-      .replace(/\(\)/g, "")
-      .replace(/[`#*>{}\[\]]/g, " ")
+      .replace(/__([a-zA-Z0-9_]+)__/g, "双下划线 $1 ")
+      .replace(/!=/g, " 不等于 ")
+      .replace(/==/g, " 双等号 ")
+      .replace(/>=/g, " 大于等于 ")
+      .replace(/<=/g, " 小于等于 ")
+      .replace(/\+=/g, " 加等于 ")
+      .replace(/-=/g, " 减等于 ")
+      .replace(/\*\*/g, " 次方 ")
+      .replace(/\/\//g, " 整除 ")
+      .replace(/->/g, " 箭头 ")
+      .replace(/:=/g, " 海象运算符 ")
+      .replace(/=/g, " 等于 ")
+      .replace(/,/g, " 英文逗号 ")
+      .replace(/\./g, " 点 ")
+      .replace(/:/g, " 英文冒号 ")
+      .replace(/'/g, " 单引号 ")
+      .replace(/"/g, " 双引号 ")
+      .replace(/\(\)/g, " 括号 ")
+      .replace(/\(/g, " 左括号 ")
+      .replace(/\)/g, " 右括号 ")
+      .replace(/\[/g, " 左中括号 ")
+      .replace(/\]/g, " 右中括号 ")
+      .replace(/\{/g, " 左花括号 ")
+      .replace(/\}/g, " 右花括号 ")
+      .replace(/#/g, " 井号 ")
+      .replace(/\*/g, " 星号 ")
+      .replace(/[`>]/g, " ")
+      .replace(/\n+/g, "，换行，")
       .replace(/\s+/g, " ")
       .trim();
   }
-
-  function speakText(rawText) {
-    if (!ttsEnabled || !("speechSynthesis" in window) || !rawText) return;
-    const clean = cleanTextForTTS(rawText);
-    if (!clean) return;
-
+    
+  // 支持单句或数组分段顺序朗读（每段之间自然停顿）
+  function speakText(rawInput) {
+    if (!ttsEnabled || !("speechSynthesis" in window) || !rawInput) return;
     window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(clean);
-    utter.lang = "zh-CN";
-    utter.rate = 1.05;
 
+    const segments = Array.isArray(rawInput) ? rawInput : [rawInput];
     const voices = window.speechSynthesis.getVoices();
     const bestVoice =
       voices.find(v => v.lang.includes("zh-CN") && /Microsoft|Google|Tingting/.test(v.name)) ||
       voices.find(v => v.lang.includes("zh"));
-    if (bestVoice) utter.voice = bestVoice;
 
-    window.speechSynthesis.speak(utter);
+    segments.forEach(seg => {
+      const clean = cleanTextForTTS(seg);
+      if (!clean) return;
+      const utter = new SpeechSynthesisUtterance(clean);
+      utter.lang = "zh-CN";
+      utter.rate = 1.05;
+      if (bestVoice) utter.voice = bestVoice;
+      window.speechSynthesis.speak(utter);
+    });
   }
 
-  function toggleTTS() {
-    ttsEnabled = !ttsEnabled;
-    if (!ttsEnabled && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
-    const btn = document.getElementById("tts-toggle");
-    btn.textContent = ttsEnabled ? "🗣️ 朗读" : "🤐 静音";
-    if (ttsEnabled && levels[currentIdx]) {
-      replayStory();
-    }
+  function speakTitle() {
+    if (!levels[currentIdx]) return;
+    speakText(levels[currentIdx].title);
+  }
+
+  function speakStoryOnly() {
+    if (!levels[currentIdx]) return;
+    speakText(levels[currentIdx].story);
+  }
+
+  function speakCodeOnly() {
+    if (!levels[currentIdx]) return;
+    const lvl = levels[currentIdx];
+    const codeFull = `${lvl.codeBefore} [此处填入代码] ${lvl.codeAfter}`;
+    speakText(`代码内容：${codeFull}`);
+  }
+
+  function speakChoicesOnly() {
+    if (!levels[currentIdx]) return;
+    const lvl = levels[currentIdx];
+    if (!lvl.choices || lvl.choices.length === 0) return;
+    const items = lvl.choices.map((c, idx) => `选项${idx + 1}：${c}`);
+    speakText(["候选答案有：", ...items]);
   }
 
   function replayStory() {
     if (!levels[currentIdx]) return;
     const lvl = levels[currentIdx];
-    speakText(`${lvl.title}。${lvl.story}`);
+    const codeFull = `${lvl.codeBefore} [此处填入代码] ${lvl.codeAfter}`;
+    const queue = [
+      lvl.title,
+      lvl.story,
+      `代码题目如下：${codeFull}`
+    ];
+    if (lvl.choices && lvl.choices.length > 0) {
+      queue.push("候选答案有：");
+      lvl.choices.forEach((c, idx) => queue.push(`选项${idx + 1}：${c}`));
+    }
+    speakText(queue);
   }
-
   function speakHint() {
     if (!levels[currentIdx]) return;
     speakText(levels[currentIdx].hint);
@@ -695,6 +796,7 @@
         if (levelSolved) return;
         playSound('click');
         inputEl.value = choice;
+        speakText(`已填入：${choice}`); // 新增：点击候选答案时直接朗读
       };
       quickKeysBox.appendChild(btn);
     });
